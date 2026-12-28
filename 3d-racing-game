@@ -1,0 +1,922 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Colombo City Night Race</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #050714;
+  font-family: Arial, sans-serif;
+  color: white;
+}
+
+canvas {
+  display: block;
+}
+
+#hud {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  padding: 15px;
+  min-width: 190px;
+  background: rgba(0,0,0,.65);
+  border: 1px solid #ffffff40;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+#hud h2 {
+  margin: 0 0 12px;
+  color: #ff3030;
+  font-size: 17px;
+}
+
+.stat {
+  margin: 7px 0;
+  font-size: 15px;
+}
+
+#speed {
+  color: #ffcc00;
+  font-size: 28px;
+  font-weight: bold;
+}
+
+#message {
+  position: absolute;
+  top: 42%;
+  width: 100%;
+  text-align: center;
+  font-size: 28px;
+  font-weight: bold;
+  text-shadow: 0 3px 10px black;
+  pointer-events: none;
+}
+
+#controls {
+  position: absolute;
+  bottom: 20px;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 22px;
+  pointer-events: none;
+}
+
+.control-group {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+}
+
+button {
+  pointer-events: auto;
+  width: 65px;
+  height: 65px;
+  border: 2px solid #ffffff90;
+  border-radius: 15px;
+  background: #101522dd;
+  color: white;
+  font-size: 23px;
+  font-weight: bold;
+  touch-action: none;
+  user-select: none;
+}
+
+button:active {
+  background: #e33;
+}
+
+#start {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 15px 30px;
+  width: auto;
+  height: auto;
+  border-radius: 8px;
+  background: #e52525;
+  font-size: 18px;
+  z-index: 5;
+}
+
+#help {
+  position: absolute;
+  bottom: 100px;
+  left: 15px;
+  color: #ddd;
+  font-size: 12px;
+  text-shadow: 1px 1px 3px black;
+}
+
+@media (max-width: 600px) {
+  #hud {
+    transform: scale(.85);
+    transform-origin: top left;
+  }
+
+  button {
+    width: 58px;
+    height: 58px;
+  }
+}
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+
+<body>
+
+<div id="hud">
+  <h2>COLOMBO NIGHT RACE</h2>
+  <div class="stat">LAP: <span id="lap">0 / 3</span></div>
+  <div class="stat">SPEED</div>
+  <div id="speed">0 KM/H</div>
+  <div class="stat">TIME: <span id="time">00:00.0</span></div>
+  <div class="stat">STATUS: <span id="status">READY</span></div>
+</div>
+
+<div id="message">COLOMBO CITY NIGHT RACE</div>
+
+<button id="start">START RACE</button>
+
+<div id="help">
+  PC: W / ↑ Accelerate | S / ↓ Brake | A / D Steer
+</div>
+
+<div id="controls">
+  <div class="control-group">
+    <button id="left">◀</button>
+    <button id="right">▶</button>
+  </div>
+
+  <div class="control-group">
+    <button id="brake">▼</button>
+    <button id="gas">▲</button>
+  </div>
+</div>
+
+<script type="module">
+
+import * as THREE from 'three';
+
+// ---------------------------------
+// 1. SCENE
+// ---------------------------------
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x050817);
+scene.fog = new THREE.Fog(0x050817, 90, 260);
+
+const camera = new THREE.PerspectiveCamera(
+  65,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  1000
+);
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: true
+});
+
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+document.body.appendChild(renderer.domElement);
+
+// Lighting
+
+scene.add(new THREE.AmbientLight(0x7180aa, 0.65));
+
+const moonLight = new THREE.DirectionalLight(0xaabbff, 1.4);
+moonLight.position.set(-30, 60, -40);
+moonLight.castShadow = true;
+scene.add(moonLight);
+
+// Stars
+
+const starGeometry = new THREE.BufferGeometry();
+const starPositions = [];
+
+for (let i = 0; i < 900; i++) {
+  starPositions.push(
+    (Math.random() - 0.5) * 500,
+    30 + Math.random() * 130,
+    (Math.random() - 0.5) * 500
+  );
+}
+
+starGeometry.setAttribute(
+  'position',
+  new THREE.Float32BufferAttribute(starPositions, 3)
+);
+
+const stars = new THREE.Points(
+  starGeometry,
+  new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 0.7
+  })
+);
+
+scene.add(stars);
+
+// ---------------------------------
+// 2. COLOMBO RACE CIRCUIT
+// ---------------------------------
+
+// Fictional closed circuit inspired by Colombo.
+// The coordinates are game-world coordinates,
+// not actual street navigation.
+
+const trackPoints = [
+  new THREE.Vector3(0, 0, 0),
+  new THREE.Vector3(30, 0, -5),
+  new THREE.Vector3(55, 0, -25),
+  new THREE.Vector3(60, 0, -55),
+  new THREE.Vector3(45, 0, -85),
+  new THREE.Vector3(15, 0, -100),
+  new THREE.Vector3(-20, 0, -95),
+  new THREE.Vector3(-50, 0, -70),
+  new THREE.Vector3(-60, 0, -35),
+  new THREE.Vector3(-45, 0, -5),
+  new THREE.Vector3(-20, 0, 10)
+];
+
+const trackCurve = new THREE.CatmullRomCurve3(
+  trackPoints,
+  true,
+  'catmullrom',
+  0.5
+);
+
+const trackLength = trackCurve.getLength();
+const trackWidth = 14;
+
+// Road ribbon
+
+function makeRoad() {
+
+  const vertices = [];
+  const indices = [];
+  const segments = 500;
+
+  for (let i = 0; i <= segments; i++) {
+
+    const t = i / segments;
+    const point = trackCurve.getPointAt(t);
+    const tangent = trackCurve.getTangentAt(t);
+
+    const right = new THREE.Vector3(
+      -tangent.z, 0, tangent.x
+    ).normalize();
+
+    const leftEdge = point.clone().addScaledVector(
+      right, -trackWidth / 2
+    );
+
+    const rightEdge = point.clone().addScaledVector(
+      right, trackWidth / 2
+    );
+
+    vertices.push(
+      leftEdge.x, 0.05, leftEdge.z,
+      rightEdge.x, 0.05, rightEdge.z
+    );
+
+    if (i < segments) {
+      const a = i * 2;
+
+      indices.push(
+        a, a + 2, a + 1,
+        a + 1, a + 2, a + 3
+      );
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(vertices, 3)
+  );
+
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+
+  const road = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({
+      color: 0x252832,
+      roughness: 0.85,
+      side: THREE.DoubleSide
+    })
+  );
+
+  road.receiveShadow = true;
+  scene.add(road);
+}
+
+makeRoad();
+
+// Grass ground
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(600, 600),
+  new THREE.MeshStandardMaterial({ color: 0x10291d })
+);
+
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.2;
+scene.add(ground);
+
+// Track center dashed markings
+
+for (let i = 0; i < 160; i++) {
+
+  const t = i / 160;
+  const p = trackCurve.getPointAt(t);
+  const tangent = trackCurve.getTangentAt(t);
+
+  const dash = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.06, 2.2),
+    new THREE.MeshStandardMaterial({
+      color: 0xffe9a0,
+      emissive: 0x554000
+    })
+  );
+
+  dash.position.copy(p);
+  dash.position.y = 0.13;
+
+  dash.rotation.y = Math.atan2(
+    -tangent.x, -tangent.z
+  );
+
+  scene.add(dash);
+}
+
+// Track edge lights
+
+for (let i = 0; i < 100; i++) {
+
+  const t = i / 100;
+  const p = trackCurve.getPointAt(t);
+  const tangent = trackCurve.getTangentAt(t);
+
+  const right = new THREE.Vector3(
+    -tangent.z, 0, tangent.x
+  ).normalize();
+
+  for (const side of [-1, 1]) {
+
+    const position = p.clone().addScaledVector(
+      right, side * 7.5
+    );
+
+    const lamp = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 10, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd77a
+      })
+    );
+
+    lamp.position.set(
+      position.x, 0.7, position.z
+    );
+
+    scene.add(lamp);
+  }
+}
+
+// ---------------------------------
+// 3. COLOMBO CITY BUILDINGS
+// ---------------------------------
+
+function createBuilding(x, z, width, height, depth) {
+
+  const building = new THREE.Mesh(
+    new THREE.BoxGeometry(width, height, depth),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color().setHSL(
+        0.60, 0.2, 0.12 + Math.random() * 0.1
+      ),
+      roughness: 0.7
+    })
+  );
+
+  building.position.set(x, height / 2 - 0.1, z);
+  building.castShadow = true;
+  building.receiveShadow = true;
+
+  scene.add(building);
+
+  // Glowing windows
+
+  const rows = Math.floor(height / 3);
+
+  for (let y = 1; y < rows; y++) {
+    for (let col = 0; col < 3; col++) {
+
+      if (Math.random() > 0.7) continue;
+
+      const windowLight = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.7, 0.9),
+        new THREE.MeshBasicMaterial({
+          color: Math.random() > 0.5
+            ? 0xffd77a : 0x66baff
+        })
+      );
+
+      windowLight.position.set(
+        x - width / 3 + col * width / 3,
+        y * 3,
+        z + depth / 2 + 0.01
+      );
+
+      scene.add(windowLight);
+    }
+  }
+}
+
+// Buildings around the city
+
+for (let i = 0; i < 65; i++) {
+
+  const angle = Math.random() * Math.PI * 2;
+  const radius = 90 + Math.random() * 65;
+
+  const x = Math.cos(angle) * radius;
+  const z = Math.sin(angle) * radius;
+
+  createBuilding(
+    x, z,
+    8 + Math.random() * 12,
+    12 + Math.random() * 35,
+    8 + Math.random() * 12
+  );
+}
+
+// ---------------------------------
+// 4. LOTUS TOWER LANDMARK
+// ---------------------------------
+
+const tower = new THREE.Group();
+
+const towerBase = new THREE.Mesh(
+  new THREE.CylinderGeometry(3, 5, 6, 16),
+  new THREE.MeshStandardMaterial({ color: 0x999999 })
+);
+
+towerBase.position.y = 3;
+tower.add(towerBase);
+
+const towerBody = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.5, 2.5, 48, 16),
+  new THREE.MeshStandardMaterial({
+    color: 0xff7799,
+    emissive: 0x441122
+  })
+);
+
+towerBody.position.y = 30;
+tower.add(towerBody);
+
+const towerTop = new THREE.Mesh(
+  new THREE.SphereGeometry(5, 20, 16),
+  new THREE.MeshStandardMaterial({
+    color: 0xff6688,
+    emissive: 0xaa1133,
+    emissiveIntensity: 1.5
+  })
+);
+
+towerTop.position.y = 56;
+tower.add(towerTop);
+
+tower.position.set(-85, 0, -55);
+scene.add(tower);
+
+// ---------------------------------
+// 5. RACING CAR
+// ---------------------------------
+
+const car = new THREE.Group();
+
+const redPaint = new THREE.MeshStandardMaterial({
+  color: 0xff241b,
+  metalness: 0.8,
+  roughness: 0.25
+});
+
+const blackPaint = new THREE.MeshStandardMaterial({
+  color: 0x10141c,
+  metalness: 0.5,
+  roughness: 0.25
+});
+
+// Main body
+
+const carBody = new THREE.Mesh(
+  new THREE.BoxGeometry(2.1, 0.65, 4.4),
+  redPaint
+);
+
+carBody.position.y = 0.8;
+car.add(carBody);
+
+// Cabin
+
+const cabin = new THREE.Mesh(
+  new THREE.BoxGeometry(1.65, 0.7, 2.0),
+  new THREE.MeshStandardMaterial({
+    color: 0x111a2b,
+    metalness: 0.7,
+    roughness: 0.15
+  })
+);
+
+cabin.position.set(0, 1.4, 0.1);
+car.add(cabin);
+
+// Front bonnet
+
+const bonnet = new THREE.Mesh(
+  new THREE.BoxGeometry(1.95, 0.18, 1.4),
+  redPaint
+);
+
+bonnet.position.set(0, 1.12, -1.35);
+car.add(bonnet);
+
+// Wheels
+
+const wheels = [];
+
+for (const x of [-1.05, 1.05]) {
+  for (const z of [-1.4, 1.4]) {
+
+    const wheel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.43, 0.43, 0.3, 24),
+      blackPaint
+    );
+
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(x, 0.48, z);
+
+    car.add(wheel);
+    wheels.push(wheel);
+  }
+}
+
+// Headlights
+
+for (const x of [-0.7, 0.7]) {
+
+  const light = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.15, 0.12),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff
+    })
+  );
+
+  light.position.set(x, 0.95, -2.2);
+  car.add(light);
+}
+
+// Rear lights
+
+for (const x of [-0.7, 0.7]) {
+
+  const light = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.15, 0.12),
+    new THREE.MeshBasicMaterial({
+      color: 0xff0000
+    })
+  );
+
+  light.position.set(x, 0.95, 2.2);
+  car.add(light);
+}
+
+// Front spotlights
+
+for (const x of [-0.7, 0.7]) {
+
+  const headlight = new THREE.SpotLight(
+    0xffffff, 30, 45, 0.35, 0.5
+  );
+
+  headlight.position.set(x, 1.1, -2);
+  headlight.target.position.set(x, 0, -20);
+
+  car.add(headlight);
+  car.add(headlight.target);
+}
+
+scene.add(car);
+
+// ---------------------------------
+// 6. STARTING POSITION
+// ---------------------------------
+
+let progress = 0;
+let lateral = 0;
+let speed = 0;
+let running = false;
+let finished = false;
+let laps = 0;
+let elapsed = 0;
+
+const TOTAL_LAPS = 3;
+const clock = new THREE.Clock();
+
+function updateCarPosition() {
+
+  const t = progress % 1;
+
+  const point = trackCurve.getPointAt(t);
+  const tangent = trackCurve.getTangentAt(t);
+
+  const right = new THREE.Vector3(
+    -tangent.z, 0, tangent.x
+  ).normalize();
+
+  const position = point.clone().addScaledVector(
+    right, lateral
+  );
+
+  car.position.set(position.x, 0, position.z);
+
+  const angle = Math.atan2(
+    -tangent.x, -tangent.z
+  );
+
+  car.rotation.y = angle;
+
+  // Wheel rotation
+  wheels.forEach(wheel => {
+    wheel.rotation.x += speed * 0.01;
+  });
+
+  // Camera follows car
+  const cameraOffset = new THREE.Vector3(
+    0, 5.2, 10
+  );
+
+  cameraOffset.applyAxisAngle(
+    new THREE.Vector3(0, 1, 0), angle
+  );
+
+  const desiredCamera = car.position.clone().add(
+    cameraOffset
+  );
+
+  camera.position.lerp(desiredCamera, 0.08);
+
+  camera.lookAt(
+    car.position.x,
+    car.position.y + 1.1,
+    car.position.z
+  );
+}
+
+// ---------------------------------
+// 7. CONTROLS
+// ---------------------------------
+
+const keys = {};
+
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+});
+
+window.addEventListener('keyup', e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+function bindButton(id, key) {
+
+  const button = document.getElementById(id);
+
+  button.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    keys[key] = true;
+  });
+
+  function release() {
+    keys[key] = false;
+  }
+
+  button.addEventListener('pointerup', release);
+  button.addEventListener('pointercancel', release);
+  button.addEventListener('pointerleave', release);
+}
+
+bindButton('left', 'arrowleft');
+bindButton('right', 'arrowright');
+bindButton('gas', 'arrowup');
+bindButton('brake', 'arrowdown');
+
+// ---------------------------------
+// 8. RACE START
+// ---------------------------------
+
+document.getElementById('start').addEventListener(
+  'click', () => {
+
+    if (finished) {
+      progress = 0;
+      lateral = 0;
+      speed = 0;
+      laps = 0;
+      elapsed = 0;
+      finished = false;
+    }
+
+    running = true;
+
+    document.getElementById('start').style.display = 'none';
+    document.getElementById('message').textContent = 'GO!';
+
+    setTimeout(() => {
+      document.getElementById('message').textContent = '';
+    }, 1500);
+  }
+);
+
+// ---------------------------------
+// 9. GAME LOOP
+// ---------------------------------
+
+function formatTime(seconds) {
+
+  const mins = Math.floor(seconds / 60);
+  const secs = (seconds % 60).toFixed(1);
+
+  return String(mins).padStart(2, '0') +
+    ':' + String(secs).padStart(4, '0');
+}
+
+function animate() {
+
+  requestAnimationFrame(animate);
+
+  const delta = Math.min(clock.getDelta(), 0.05);
+
+  if (running && !finished) {
+
+    elapsed += delta;
+
+    const accelerating =
+      keys['arrowup'] || keys['w'];
+
+    const braking =
+      keys['arrowdown'] || keys['s'];
+
+    const steeringLeft =
+      keys['arrowleft'] || keys['a'];
+
+    const steeringRight =
+      keys['arrowright'] || keys['d'];
+
+    if (accelerating) {
+      speed += 75 * delta;
+    } else {
+      speed -= 12 * delta;
+    }
+
+    if (braking) {
+      speed -= 100 * delta;
+    }
+
+    speed = THREE.MathUtils.clamp(
+      speed, 0, 240
+    );
+
+    if (steeringLeft) {
+      lateral -= (3 + speed * 0.015) * delta;
+    }
+
+    if (steeringRight) {
+      lateral += (3 + speed * 0.015) * delta;
+    }
+
+    lateral = THREE.MathUtils.clamp(
+      lateral, -9, 9
+    );
+
+    // Stay on track
+    if (Math.abs(lateral) > 6) {
+      speed *= 0.985;
+    }
+
+    // Advance around circuit
+    const previousLap = Math.floor(progress);
+
+    progress += (
+      speed / 3.6
+    ) * delta / trackLength;
+
+    const currentLap = Math.floor(progress);
+
+    if (currentLap > previousLap) {
+
+      laps++;
+
+      if (laps >= TOTAL_LAPS) {
+        finished = true;
+        running = false;
+
+        document.getElementById('message').textContent =
+          'RACE FINISHED! 🏆';
+
+        document.getElementById('start').textContent =
+          'RACE AGAIN';
+
+        document.getElementById('start').style.display =
+          'block';
+
+      } else {
+
+        document.getElementById('message').textContent =
+          'LAP ' + (laps + 1) + '!';
+
+        setTimeout(() => {
+          if (!finished) {
+            document.getElementById('message').textContent = '';
+          }
+        }, 1000);
+      }
+    }
+
+    wheels.forEach(wheel => {
+      wheel.rotation.x += speed * delta * 0.15;
+    });
+  }
+
+  updateCarPosition();
+
+  document.getElementById('speed').textContent =
+    Math.round(speed) + ' KM/H';
+
+  document.getElementById('lap').textContent =
+    Math.min(laps + 1, TOTAL_LAPS) + ' / ' + TOTAL_LAPS;
+
+  document.getElementById('time').textContent =
+    formatTime(elapsed);
+
+  document.getElementById('status').textContent =
+    finished ? 'FINISHED' :
+    running ? 'RACING' : 'READY';
+
+  renderer.render(scene, camera);
+}
+
+updateCarPosition();
+animate();
+
+// ---------------------------------
+// 10. SCREEN RESIZE
+// ---------------------------------
+
+window.addEventListener('resize', () => {
+
+  camera.aspect = window.innerWidth /
+    window.innerHeight;
+
+  camera.updateProjectionMatrix();
+
+  renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+  );
+
+});
+
+</script>
+</body>
+</html>
